@@ -12,16 +12,28 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - name: Encontrar a pasta do projeto
+        run: |
+          ARQ=$(find . -name capacitor.config.json -not -path "*/node_modules/*" | head -n 1)
+          if [ -z "$ARQ" ]; then
+            echo "::error::Não encontrei o arquivo capacitor.config.json. Envie de novo os arquivos do .zip."
+            exit 1
+          fi
+          echo "PROJ=$(dirname "$ARQ")" >> "$GITHUB_ENV"
+          echo "Projeto encontrado em: $(dirname "$ARQ")"
+
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
       - name: Instalar dependências
-        run: npm ci
+        working-directory: ${{ env.PROJ }}
+        run: npm install --no-audit --no-fund
 
       - name: Copiar o app para o projeto Android
+        working-directory: ${{ env.PROJ }}
         run: npx cap sync android
 
       - uses: actions/setup-java@v4
@@ -32,13 +44,13 @@ jobs:
       - uses: android-actions/setup-android@v3
 
       - name: Gerar o APK
-        working-directory: android
+        working-directory: ${{ env.PROJ }}/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
       - name: Dar nome ao arquivo
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk MeuDiaADia.apk
+        run: cp "$PROJ/android/app/build/outputs/apk/debug/app-debug.apk" MeuDiaADia.apk
 
       - name: Publicar para download
         uses: softprops/action-gh-release@v2
@@ -48,4 +60,3 @@ jobs:
           body: Toque em MeuDiaADia.apk para baixar e instalar no celular.
           files: MeuDiaADia.apk
           make_latest: true
-          
