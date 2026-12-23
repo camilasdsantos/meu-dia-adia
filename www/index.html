@@ -123,6 +123,10 @@ h1,h2,h3{margin:0;line-height:1.1;font-weight:900}
 .lvbox{background:var(--card);border-radius:22px;padding:18px;margin-bottom:14px}
 .lvbox b{font-size:20px;font-weight:900}
 .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.marcos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.marco{text-align:center}.marco svg{width:56px;height:56px}.marco b{display:block;font-size:14px;font-weight:900;margin-top:2px}.marco small{display:block;font-size:12px;color:var(--mute);font-weight:700}
+.marco.off svg{filter:grayscale(1);opacity:.3}
+.tier{display:inline-block;margin-top:6px;font-size:12px;font-weight:900;color:var(--tagink);background:var(--tag);border-radius:999px;padding:2px 10px}
 .bdg{background:var(--card);border-radius:20px;padding:16px 12px;text-align:center}
 .bdg svg{width:64px;height:64px}
 .bdg b{display:block;font-weight:900;font-size:15px;margin-top:6px;line-height:1.2}
@@ -136,8 +140,9 @@ h1,h2,h3{margin:0;line-height:1.1;font-weight:900}
 </style>
 <main class="wrap ach" id="achView" hidden>
   <h2>Conquistas</h2>
-  <p>Faça uma tarefa 7 dias seguidos para ganhar o selo dela. Tarefas semanais ou a cada alguns dias contam 7 vezes seguidas, e fazer com atraso não quebra a sequência.</p>
+  <p>Faça uma tarefa 7 dias seguidos para ganhar o selo dela. Depois vêm os marcos de 15 dias, 1 mês, 6 semanas, 3 meses e 1 ano. Tarefas semanais ou a cada alguns dias contam 7 vezes seguidas, e fazer com atraso não quebra a sequência.</p>
   <div class="lvbox" id="lvbox"></div>
+  <section class="lvbox"><b>Marcos de constância</b><p class="progtx" style="margin:4px 0 12px">Dias seguidos em que você fez pelo menos uma tarefa.</p><div class="marcos" id="marcos"></div><div class="progtx" id="marcoTx"></div></section>
   <div class="badges" id="badges"></div>
   <section class="bkp" id="notifBox" hidden>
     <h3>Notificações</h3>
@@ -513,12 +518,41 @@ function renderTasks(){
     return '<button class="task'+(done?' done':'')+'" data-t="'+t.id+'" aria-pressed="'+done+'"><span class="ck"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tx"><b>'+t.n+(t.t===1?'<span class="ess">essencial</span>':'')+(t.d?'<span class="ess">'+dias(t.d)+'</span>':t.every?'<span class="ess">a cada '+t.every+' dias</span>':'')+(lateLabel(t,today())?'<span class="late">'+lateLabel(t,today())+'</span>':'')+'</b><small>'+(s?'Sequência: '+(s%STREAK||STREAK)+'/'+STREAK+(weekly(t.k)?' vezes':' dias'):'Comece uma sequência hoje')+'</small></span><span class="pp">+'+val+'</span></button>';
   }).join('')+'</div><div class="prog"><i style="width:'+(v.length?f/v.length*100:0)+'%"></i></div><div class="progtx">'+f+' de '+v.length+' feitas neste bloco</div>';
 }
+// ---------- Marcos: 1 semana, 15 dias, 1 mês, 6 semanas, 3 meses, 1 ano ----------
+const MARCOS=[
+  {d:7,nome:'1 semana',curto:'7d',cor:'#9bd2c8'},
+  {d:15,nome:'15 dias',curto:'15d',cor:'#86c7bc'},
+  {d:30,nome:'1 mês',curto:'1m',cor:'#6fb9ad'},
+  {d:42,nome:'6 semanas',curto:'6s',cor:'#5aa99d'},
+  {d:90,nome:'3 meses',curto:'3m',cor:'#4a978c'},
+  {d:365,nome:'1 ano',curto:'1a',cor:'#d9bf6a'}
+];
+// Quantos dias cada "vez" representa (tarefa diária = 1, semanal = 7, a cada 2 dias = 2...)
+function periodo(kk){const ts=TASKS.filter(t=>t.k===kk);
+  if(ts.every(t=>t.every))return Math.max(...ts.map(t=>t.every));
+  if(ts.every(t=>t.d)){const ds=new Set();ts.forEach(t=>t.d.forEach(x=>ds.add(x)));return 7/ds.size}
+  return 1}
+const precisa=(kk,m)=>Math.ceil(m.d/periodo(kk));
+function maiorSeq(u){let r=0,b=0;for(const v of u){r=v?r+1:0;b=Math.max(b,r)}return b}
+function marcoDe(kk){const b=maiorSeq(units(kk));let at=null;for(const m of MARCOS)if(b>=precisa(kk,m))at=m;return at}
+function diasSeguidosMax(){let r=0,b=0;for(let x=START();x<=today();x=nextKey(x)){if(anyDone(x)){r++;b=Math.max(b,r)}else if(x!==today())r=0}return b}
+function medalSvg(m,txt){
+  return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 4h8l4 14h-8zM34 4h8l-4 14h-8z" fill="'+m.cor+'" opacity=".55"/><circle cx="32" cy="38" r="22" fill="'+m.cor+'"/><circle cx="32" cy="38" r="16" fill="#fff" fill-opacity=".9"/><text x="32" y="43.5" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="15" fill="'+m.cor+'">'+txt+'</text></svg>';
+}
+function renderMarcos(){
+  const best=diasSeguidosMax(),cur=dayStreak(),prox=MARCOS.find(m=>cur<m.d);
+  $('marcos').innerHTML=MARCOS.map(m=>'<div class="marco'+(best>=m.d?'':' off')+'">'+medalSvg(m,m.curto)+'<b>'+m.nome+'</b><small>'+(best>=m.d?'Conquistado':Math.min(cur,m.d)+'/'+m.d+' dias')+'</small></div>').join('');
+  $('marcoTx').textContent='Sequência atual: '+cur+(cur===1?' dia':' dias')+(prox?' · faltam '+(prox.d-cur)+' para '+prox.nome:' · você chegou a 1 ano!');
+}
+
 function renderAch(){
+  renderMarcos();
   const p=points(),lv=Math.floor(p/LVL_PTS)+1,rest=p%LVL_PTS;
   $('lvbox').innerHTML='<b>Nível '+lv+'</b><div class="prog"><i style="width:'+(rest/LVL_PTS*100)+'%"></i></div><div class="progtx">'+rest+' de '+LVL_PTS+' pontos para o nível '+(lv+1)+' · '+p+' pontos no total</div>';
   $('badges').innerHTML=Object.keys(BADGES).map(k=>{
     const n=keyBadges(k),s=keyStreak(k),cur=s?(s%STREAK||STREAK):0;
-    return '<div class="bdg'+(n?'':' off')+'">'+badgeSvg(k)+'<b>'+BADGES[k]+(n>1?'<span class="cnt">×'+n+'</span>':'')+'</b><small>'+(n?'Conquistado':'Ainda não')+' · '+cur+'/'+STREAK+(weekly(k)?' vezes':' dias')+'</small><div class="bar"><i style="width:'+(cur/STREAK*100)+'%"></i></div></div>';
+    const mt=marcoDe(k),nx=MARCOS.find(m=>s<precisa(k,m)),need=nx?precisa(k,nx):0,un=weekly(k)?' vezes':' dias';
+    return '<div class="bdg'+(n?'':' off')+'">'+badgeSvg(k)+'<b>'+BADGES[k]+'</b>'+(mt?'<span class="tier">'+mt.nome+'</span>':'')+'<small>'+(nx?s+'/'+need+un+' para '+nx.nome:'Marco de 1 ano!')+'</small><div class="bar"><i style="width:'+(nx?Math.min(100,s/need*100):100)+'%"></i></div></div>';
   }).join('');
 }
 function render(){
@@ -677,17 +711,20 @@ $('imp').addEventListener('change',async e=>{
 document.addEventListener('click',e=>{
   const tab=e.target.closest('[data-b]');if(tab){sel=tab.dataset.b;editing=false;render();return}
   const bat=e.target.closest('[data-e]');
-  if(bat){const k=today(),x=blk(k,sel),first=!x.e;x.e=+bat.dataset.e;x.at=Date.now();editing=false;save(k);render();const m=mult(x.e);toast(m>1?'Energia baixa: cada tarefa vale '+(m===1.5?'50% a mais':m===2?'o dobro':'o triplo')+' agora.':first?'Check-in feito: +'+CHECKIN_PTS+' pontos':'Energia atualizada.');return}
+  if(bat){const k=today(),x=blk(k,sel),first=!x.e;x.e=+bat.dataset.e;x.at=Date.now();editing=false;save(k);render();const m=mult(x.e);toast(m>1?(m===1.5?'Energia média: cada tarefa vale 50% a mais agora.':'Energia baixa: cada tarefa vale '+(m===2?'o dobro':'o triplo')+' agora.'):first?'Check-in feito: +'+CHECKIN_PTS+' pontos':'Energia atualizada.');return}
   if(e.target.closest('#chg')){editing=true;render();return}
   if(e.target.closest('#outra')){comfortShift++;renderMsg();return}
   const tk=e.target.closest('[data-t]');
   if(tk){
     const k=today(),x=blk(k,sel),id=tk.dataset.t,t=TASKS.find(t=>t.id===id);
     if(x.done[id]){delete x.done[id];save(k);render();return}
-    const before=keyBadges(t.k);
+    const before=keyBadges(t.k),mBefore=marcoDe(t.k),dBefore=diasSeguidosMax();
     x.done[id]={h:new Date().toTimeString().slice(0,5),e:x.e};save(k);render();
     const el=document.querySelector('[data-t="'+id+'"]');if(el){const f=document.createElement('span');f.className='fly';f.textContent='+'+ptsFor(t,x.e);el.appendChild(f)}
-    if(keyBadges(t.k)>before)toast('Selo novo: '+BADGES[t.k]+'! '+STREAK+(weekly(t.k)?' vezes':' dias')+' seguidos.');
+    const mAfter=marcoDe(t.k),dAfter=diasSeguidosMax(),geral=MARCOS.find(m=>dBefore<m.d&&dAfter>=m.d);
+    if(geral)toast('Marco novo: '+geral.nome+' seguidos cuidando de você!');
+    else if(mAfter&&mAfter!==mBefore&&mAfter.d>7)toast('Marco novo em '+BADGES[t.k]+': '+mAfter.nome+'!');
+    else if(keyBadges(t.k)>before)toast('Selo novo: '+BADGES[t.k]+'! '+STREAK+(weekly(t.k)?' vezes':' dias')+' seguidos.');
     else{const v=visibleTasks(sel,x.e);if(v.every(t=>x.done[t.id]))toast('Bloco completo. Muito bem!')}
     return;
   }
